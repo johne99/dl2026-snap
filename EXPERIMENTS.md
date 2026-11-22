@@ -17,8 +17,8 @@ table, marked "no", and the next step builds on the last one that did.
 
 | # | change | why I expected it to help | config | fold 0 | fold 1 | fold 2 | fold 3 | out-of-fold | kept? |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 | the reference, your own run (about 0.194) | | `configs/reference.yaml` | | | | | | yes |
-| 1 | | | | | | | | | |
+| 0 | the reference, your own run (about 0.194) | the starting point | `configs/reference.yaml` | 0.1738 | 0.1793 | 0.2305 | 0.1751 | 0.1934 | yes |
+| 1 | dropout 0.2 | helps in case of overfitting, will be needed later on | `configs/dropout.yaml` | 0.17379 |  | | | | yes |
 | 2 | | | | | | | | | |
 | 3 | | | | | | | | | |
 | 4 | | | | | | | | | |
