@@ -20,6 +20,53 @@ def conv_block(c_in: int, c_out: int, stride: int = 1, kernel: int = 3) -> nn.Se
         nn.ReLU(inplace=True),
     )
 
+class ResNet(nn.Module):
+
+    def __init__(self, widths=(64, 128, 256, 512), dropout=0.0, prior=0.5):
+        super().__init__()
+
+        w0, w1, w2, w3 = widths
+
+        self.stem = nn.Sequential(
+            nn.Conv2d(1, w0, 7, stride=2, padding=3, bias=False),
+            nn.BatchNorm2d(w0),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(3, stride=2, padding=1),
+        )
+        self.layer1 = self._make_layer(w0, w0, 2, stride=1)
+        self.layer2 = self._make_layer(w0, w1, 2, stride=2)
+        self.layer3 = self._make_layer(w1, w2, 2, stride=2)
+        self.layer4 = self._make_layer(w2, w3, 2, stride=2)
+        self.avg = nn.AdaptiveAvgPool2d((1, 1))
+        self.max = nn.AdaptiveMaxPool2d((1, 1))
+        self.head = nn.Linear(2 * w3, 1)
+        self.drop = nn.Dropout(dropout)
+        self.register_buffer("in_mean", torch.tensor(0.5))
+        self.register_buffer("in_std", torch.tensor(0.25))
+
+        for m in self.modules():
+            if isinstance(m, nn.Conv2d):
+                nn.init.kaiming_normal_(m.weight, mode="fan_out", nonlinearity="relu")
+        for m in self.modules():
+            if isinstance(m, ResBlock):
+                nn.init.zeros_(m.bn2.weight)
+        p = min(max(float(prior), 1e-3), 1 - 1e-3)
+        nn.init.normal_(self.head.weight, std=1e-3)
+        nn.init.constant_(self.head.bias, math.log(p / (1 - p)))
+
+    def _make_layer(self, in_ch, out_ch, blocks, stride):
+        layers = [ResBlock(in_ch, out_ch, stride)]
+        for _ in range(1, blocks):
+            layers.append(ResBlock(out_ch, out_ch, stride=1))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        x = (x - self.in_mean) / self.in_std
+        x = self.stem(x)
+        x = self.layer4(self.layer3(self.layer2(self.layer1(x))))
+        x = torch.cat([torch.flatten(self.avg(x), 1), torch.flatten(self.max(x), 1)], dim=1)
+        return self.head(self.drop(x)).squeeze(1)
+
 
 class ResBlock(nn.Module):
     """A residual block: two 3 x 3 convolutions, and a shortcut that adds the block's input back.
@@ -43,9 +90,9 @@ class ResBlock(nn.Module):
                                        nn.BatchNorm2d(c_out))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        y = torch.relu(self.bn1(self.conv1(x)))
-        y = self.bn2(self.conv2(y))
-        return torch.relu(y + self.short(x))     # out of place: autograd still needs y
+        out = torch.relu(self.bn1(self.conv1(x)))
+        out = self.bn2(self.conv2(out))
+        return torch.relu(out + self.short(x))     # out of place: autograd still needs y
 
 
 class SmallCNN(nn.Module):
@@ -107,9 +154,48 @@ class SmallCNN(nn.Module):
         return self.head(self.drop(f)).squeeze(1)
 
 
-def build_model(cfg: dict, prior: float = 0.5) -> SmallCNN:
+class PretrainedResNet18(nn.Module):
+    """torchvision's ResNet-18 with ImageNet weights, our pooling and head on top."""
+
+    def __init__(self, dropout=0.0, prior=0.5, pretrained=True):
+        super().__init__()
+        from torchvision.models import resnet18, ResNet18_Weights
+        net = resnet18(weights=ResNet18_Weights.DEFAULT if pretrained else None)
+        self.backbone = nn.Sequential(net.conv1, net.bn1, net.relu, net.maxpool,
+                                      net.layer1, net.layer2, net.layer3, net.layer4)
+
+        
+        self.drop = nn.Dropout(dropout)
+        self.head = nn.Linear(2 * 512, 1)
+
+        self.register_buffer("in_mean", torch.tensor(0.5))
+        self.register_buffer("in_std", torch.tensor(0.25))
+
+        self.register_buffer("img_mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)) #RGB metrics
+        self.register_buffer("img_std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
+
+        p = min(max(float(prior), 1e-3), 1 - 1e-3)
+        nn.init.normal_(self.head.weight, std=1e-3)
+        nn.init.constant_(self.head.bias, math.log(p / (1 - p)))
+
+    def forward(self, x):
+        x = x.expand(-1, 3, -1, -1)                
+        x = (x - self.img_mean) / self.img_std      
+        x = self.backbone(x)                     
+        x = torch.cat([x.mean((2, 3)), x.amax((2, 3))], dim=1)  
+        return self.head(self.drop(x)).squeeze(1)  # (B,)
+
+
+def build_model(cfg: dict, prior: float = 0.5, pretrained: bool = True) -> nn.Module:
     m = cfg["model"]
-    # .get: configs and checkpoints from before `block` existed build the plain network
+    kind = m.get("type", "smallcnn")
+
+    if kind == "resnet_pre":
+        return PretrainedResNet18(m["dropout"], prior, pretrained=pretrained)
+
+    if kind == "resnet":
+        return ResNet(m["widths"], m["dropout"], prior)
+    
     return SmallCNN(m["widths"], m["stem_stride"], m["stem_kernel"], m["dropout"], prior,
                     block=m.get("block", "plain"))
 
@@ -117,6 +203,6 @@ def build_model(cfg: dict, prior: float = 0.5) -> SmallCNN:
 def load_checkpoint(path: str | Path) -> tuple[nn.Module, dict]:
     ck = torch.load(path, map_location="cpu", weights_only=False)
     cfg = ck["config"]
-    model = build_model(cfg)
+    model = build_model(cfg, pretrained=False)
     model.load_state_dict(ck["state_dict"])
     return model, cfg
