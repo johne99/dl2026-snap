@@ -35,6 +35,16 @@ One run takes about 2 minutes on an NVIDIA RTX 3500 Ada laptop GPU and about
 20 minutes on **four laptop CPU cores**, so the reference itself needs no GPU.
 What you build on it probably will (see [below](#without-a-gpu-of-your-own)).
 
+# My Solution
+
+An ImageNet that is a pretrained ResNet-18 with training done over the additional grey 1024 × 1024 px pages. 
+In this case it is built on the course's reference solution with additional changes done in the last to layer of the ResNet.
+
+| RMSE | 4-fold CV by `group_strict` | public leaderboard |
+|---|---|---|
+| reference | 0.1953 | 0.216 |
+| **this solution** (`configs/resnet_pre.yaml`) | **0.1359** | **0.14399** |
+
 ## Set it up
 
 This folder is lab 3's Docker environment plus the reference code. How you
