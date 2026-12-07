@@ -9,7 +9,7 @@ data:
   raw: data/raw                  # train.csv, train/, test/, sample_submission.csv
   work: data/work/reference     # resized copies, written by prepare.py
   cache_size: 1024               # long side of the resized copies
-  image_size: 1024                # the network sees a grey square of this size, page letterboxed
+  image_size: 768                 # the network sees a grey square of this size, page letterboxed
 
 split:
   column: group_strict           # never split at random: see the README

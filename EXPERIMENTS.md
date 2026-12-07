@@ -17,11 +17,14 @@ table, marked "no", and the next step builds on the last one that did.
 
 | # | change | why I expected it to help | config | fold 0 | fold 1 | fold 2 | fold 3 | out-of-fold | kept? |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 | the reference, your own run (about 0.194) | the starting point | `configs/reference.yaml` | 0.1738 | 0.1793 | 0.2305 | 0.1751 | 0.1934 | yes |
-| 1 | dropout 0.2 | helps in case of overfitting, will be needed later on | `configs/dropout.yaml` | 0.17379 |  | | | | yes |
-| 2 | | | | | | | | | |
-| 3 | | | | | | | | | |
-| 4 | | | | | | | | | |
+| 0 | the reference, your own run (about 0.194) | the starting point | `configs/reference.yaml` | 0.1736 | 0.1845 | 0.2329 | 0.1755 | 0.1953 | yes |
+| 1 | 30 epochs instead of 12 | at epoch 12 the training RMSE (0.186) is still above the validation RMSE: the network underfits, so it needs longer training | `configs/epochs.yaml` | 0.1624 | 0.1701 | 0.2172 | 0.1729 | 0.1845 | yes |
+| 2 | twice the widths, stem stride 2, 50 epochs, lr 4e-3, weight decay 0.01 | more weights and more channels and a finer stem keep more of the blur detail, and the bigger net needs more epochs | `configs/width.yaml` | 0.1554 | 0.1688 | 0.2174 | 0.1653 | 0.1809 | yes |
+| 3 | 1024 px input instead of 768 (stem stride 4, lr 2e-3) | the label is about fine blur, a higher resolution keeps more of it | `configs/high_res2.yaml` | 0.1528 | 0.1650 | 0.2084 | 0.1649 | 0.1765 | yes |
+| 4 | residual blocks | skip connections make a deeper network easier to train | `configs/res50.yaml` | 0.1641 | 0.1682 | 0.2221 | 0.1647 | 0.1839 | no |
+| 5 | residual blocks + dropout 0.2 | the residual network overfit | `configs/res50_drop.yaml` | 0.1554 | 0.1573 | 0.2161 | 0.1596 | 0.1769 | no |
+| 6 | a ResNet from scratch (768 px, widths 32-256, dropout 0.2, batch 16) | a standard deeper architecture instead of the small CNN | `configs/resnet.yaml` | 0.1552 | 0.1671 | 0.2150 | 0.1630 | 0.1790 | no |
+| 7 | ImageNet-pretrained ResNet-18 backbone (lr 3e-4, batch 8, dropout 0.2) | too few photos to learn good features from scratch, pretrained edge and texture filters transfer to blur detection | `configs/resnet_pre.yaml` | 0.1178 | 0.1382 | 0.1580 | 0.1230 | 0.1359 | yes |
 
-**Selected submission:** step __, `submissions/<file>.csv`, public RMSE ____,
-checkpoint `<path or link>`.
+**Selected submission:** step 7, `submissions/resnet_pre.csv`, public RMSE 0.14399,
+checkpoint `models/resnet_pre/smallcnn_1024_foldall_seed42.pt`.
