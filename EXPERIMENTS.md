@@ -25,6 +25,9 @@ table, marked "no", and the next step builds on the last one that did.
 | 5 | residual blocks + dropout 0.2 | the residual network overfit | `configs/res50_drop.yaml` | 0.1554 | 0.1573 | 0.2161 | 0.1596 | 0.1769 | no |
 | 6 | a ResNet from scratch (768 px, widths 32-256, dropout 0.2, batch 16) | a standard deeper architecture instead of the small CNN | `configs/resnet.yaml` | 0.1552 | 0.1671 | 0.2150 | 0.1630 | 0.1790 | no |
 | 7 | ImageNet-pretrained ResNet-18 backbone (lr 3e-4, batch 8, dropout 0.2) | too few photos to learn good features from scratch, pretrained edge and texture filters transfer to blur detection | `configs/resnet_pre.yaml` | 0.1178 | 0.1382 | 0.1580 | 0.1230 | 0.1359 | yes |
+| 8 | ResNet-34 backbone, EMA of the weights (decay 0.999), lr 2e-4 | validation jumped between epochs, so averaging the weights should smooth that out also bigger capacity | `configs/resnet_preema.yaml` | 0.1154 | 0.1252 | 0.1465 | 0.1216 | 0.1288 | yes |
 
-**Selected submission:** step 7, `submissions/resnet_pre.csv`, public RMSE 0.14399,
-checkpoint `models/resnet_pre/smallcnn_1024_foldall_seed42.pt`.
+Step 7 trained before `src/model.py` was switched to ResNet-34, it reproduces with the code at commit `b44793f`.
+
+**Selected submission:** step 8, `submissions/resnet_preema.csv`, public RMSE 0.13982,
+checkpoint `models/resnet_preema/smallcnn_1024_foldall_seed42.pt`.

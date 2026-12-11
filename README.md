@@ -37,13 +37,14 @@ What you build on it probably will (see [below](#without-a-gpu-of-your-own)).
 
 # My Solution
 
-An ImageNet that is a pretrained ResNet-18 with training done over the additional grey 1024 × 1024 px pages. 
-In this case it is built on the course's reference solution with additional changes done in the last to layer of the ResNet.
+An ImageNet that is a pretrained ResNet-34 with training done over the additional grey 1024 × 1024 px pages. 
+In this case it is built on the course's reference solution with additional changes done in the last two layers of the ResNet.
+At training level it averages over epoch using exponential moving average (EMA), so changes don't affect it as heavily as without it.
 
 | RMSE | 4-fold CV by `group_strict` | public leaderboard |
 |---|---|---|
 | reference | 0.1953 | 0.216 |
-| **this solution** (`configs/resnet_pre.yaml`) | **0.1359** | **0.14399** |
+| **this solution** (`configs/resnet_preema.yaml`) | **0.1288** | **0.13982** |
 
 ## Set it up
 
@@ -121,16 +122,16 @@ data/raw/sample_submission.csv    the image_id of every test photograph
 Three commands, from the repository root:
 
 ```bash
-docker compose run --rm dev python -m src.prepare                   # resize once, ~3 min
-docker compose run --rm dev python -m src.train --fold all          # train on every photograph
-docker compose run --rm dev python -m src.predict models/reference/smallcnn_768_foldall_seed42.pt
+docker compose run --rm dev python -m src.prepare
+docker compose run --rm dev python -m src.train --config configs/resnet_preema.yaml --fold all --out models/resnet_preema
+docker compose run --rm dev python -m src.predict models/resnet_preema/smallcnn_1024_foldall_seed42.pt --out submissions/resnet_preema.csv
 ```
 
-The last one writes `submissions/reference.csv`. Check it before you upload
+The last one writes `submissions/resnet_preema.csv`. Check it before you upload
 it:
 
 ```bash
-docker compose run --rm dev python scripts/check_submission.py submissions/reference.csv
+docker compose run --rm dev python scripts/check_submission.py submissions/resnet_preema.csv
 ```
 
 Its score will be close to the reference line but probably not equal to it:

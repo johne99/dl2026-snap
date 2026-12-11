@@ -46,6 +46,7 @@ from src.evaluate import predict, rmse
 from src.loss import loss_fn
 from src.model import build_model
 from src.optim import lr_at, param_groups
+from torch.optim.swa_utils import AveragedModel, get_ema_multi_avg_fn
 
 
 def pixel_stats(ds: Photos, n: int = 200) -> tuple[float, float]:
@@ -127,6 +128,8 @@ def main() -> None:
     model.in_mean.fill_(mean)
     model.in_std.fill_(std)
     model.to(dev)
+    ema_decay = t.get("ema", 0.0)          # 0 or missing = no EMA, old configs unchanged
+    ema = (AveragedModel(model, multi_avg_fn=get_ema_multi_avg_fn(ema_decay), use_buffers=True) if ema_decay > 0 else None)
 
     # --- 5. Optimiser and schedule. AdamW with decoupled weight decay; the
     # scheduler is stepped after every batch, so `total` counts batches.
@@ -154,14 +157,17 @@ def main() -> None:
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
             sched.step()
+            if ema is not None:
+                ema.update_parameters(model)
             losses.append(loss.item())
         # train_rmse is measured on augmented photographs while the weights were
         # still changing, so it is only a rough guide; val_rmse (fold runs) is
         # computed after the epoch on every photograph of the held-out fold.
+        final = ema.module if ema is not None else model
         row = {"epoch": epoch, "train_rmse": math.sqrt(np.mean(losses)),
                "seconds": round(time.time() - start)}
         if val_dl is not None:
-            row["val_rmse"] = rmse(va[TARGET], predict(model, val_dl, t["amp"]))
+            row["val_rmse"] = rmse(va[TARGET], predict(final, val_dl, t["amp"]))
         log.append(row)
         tracking.log({**row, "lr": sched.get_last_lr()[0]})
         print("  " + "  ".join(f"{k} {v:.4f}" if isinstance(v, float) else f"{k} {v}"
@@ -174,7 +180,7 @@ def main() -> None:
     # network and image size from the checkpoint alone.
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    torch.save({"config": cfg, "state_dict": model.state_dict(), "fold": a.fold},
+    torch.save({"config": cfg, "state_dict": final.state_dict(), "fold": a.fold},
                out / f"{name}.pt")
     pd.DataFrame(log).to_csv(out / f"{name}_log.csv", index=False)
     summary = {}
@@ -182,7 +188,7 @@ def main() -> None:
         # One row per validation photograph: label, prediction and the columns
         # you need for error analysis. Pool the four folds' files for the
         # out-of-fold RMSE in EXPERIMENTS.md.
-        p = predict(model, val_dl, t["amp"])
+        p = predict(final, val_dl, t["amp"])
         res = va[["image_id", TARGET, "eval_ok", "family"]].assign(pred=p)
         res.to_csv(out / f"{name}_val.csv", index=False)
         # The reported score leaves out the 47 photographs with eval_ok = 0,

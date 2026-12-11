@@ -10,6 +10,7 @@ from pathlib import Path
 
 import torch
 import torch.nn as nn
+from torchvision.models import resnet34, ResNet34_Weights
 
 
 def conv_block(c_in: int, c_out: int, stride: int = 1, kernel: int = 3) -> nn.Sequential:
@@ -154,13 +155,12 @@ class SmallCNN(nn.Module):
         return self.head(self.drop(f)).squeeze(1)
 
 
-class PretrainedResNet18(nn.Module):
-    """torchvision's ResNet-18 with ImageNet weights, our pooling and head on top."""
+class PretrainedResNet34(nn.Module):
+    """torchvision's ResNet-34 with ImageNet weights, our pooling and head on top."""
 
     def __init__(self, dropout=0.0, prior=0.5, pretrained=True):
         super().__init__()
-        from torchvision.models import resnet18, ResNet18_Weights
-        net = resnet18(weights=ResNet18_Weights.DEFAULT if pretrained else None)
+        net = resnet34(weights=ResNet34_Weights.DEFAULT if pretrained else None)
         self.backbone = nn.Sequential(net.conv1, net.bn1, net.relu, net.maxpool,
                                       net.layer1, net.layer2, net.layer3, net.layer4)
 
@@ -191,7 +191,7 @@ def build_model(cfg: dict, prior: float = 0.5, pretrained: bool = True) -> nn.Mo
     kind = m.get("type", "smallcnn")
 
     if kind == "resnet_pre":
-        return PretrainedResNet18(m["dropout"], prior, pretrained=pretrained)
+        return PretrainedResNet34(m["dropout"], prior, pretrained=pretrained)
 
     if kind == "resnet":
         return ResNet(m["widths"], m["dropout"], prior)
